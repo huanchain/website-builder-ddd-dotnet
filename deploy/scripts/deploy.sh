@@ -17,6 +17,7 @@ for i in $(seq 1 30); do
     echo "==> Deployment healthy!"
     echo "    Web Studio:  http://localhost/"
     echo "    Swagger UI:  http://localhost/swagger"
+    echo "    gRPC (h2c):  localhost:80 (websitebuilder.v1.WebsiteBuilderGrpc)"
     echo "    Health API:  http://localhost/health/ready"
     exit 0
   fi

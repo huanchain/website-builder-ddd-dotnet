@@ -1,6 +1,6 @@
-# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + React + SQL Server + Redis)
+# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + React + SQL Server + Redis)
 
-A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **SQL Server (EF Core 8)**, **Redis**, **Swagger / OpenAPI**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
+A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
 
 ---
 
@@ -9,7 +9,8 @@ A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** us
 ```mermaid
 flowchart LR
     User["Creator / Visitor Browser"] --> Nginx["Nginx Gateway / React SPA (:3000)"]
-    Nginx -->|/api & /swagger| Api[".NET 8 Web API + Swagger (:5080)"]
+    GrpcClient["gRPC Client / Microservice"] -->|"HTTP/2 gRPC (:5090)"| Api
+    Nginx -->|/api & /swagger| Api[".NET 8 Web API + Swagger + gRPC (:5080 / :5090)"]
     subgraph DDD["DDD Backend (.NET 8)"]
         Api --> App["Application Layer (CQRS / MediatR / FluentValidation)"]
         App --> Domain["Domain Layer (Aggregates, Value Objects, Domain Events)"]
@@ -50,6 +51,7 @@ Once healthy (SQL Server migrations and demo seed data run automatically on star
 |---|---|
 | **React Website Builder UI** | http://localhost:3000 |
 | **Swagger / OpenAPI Docs** | http://localhost:5080/swagger (or http://localhost:3000/swagger) |
+| **gRPC Endpoint (HTTP/2 + Reflection)** | `localhost:5090` (`websitebuilder.v1.WebsiteBuilderGrpc`) |
 | **Live Published Demo Site (HTML)** | http://localhost:5080/api/public/sites/siteforge-demo/render |
 | **Live Published Demo Site (JSON + Redis `X-Cache`)** | http://localhost:5080/api/public/sites/siteforge-demo |
 | **Readiness Health Check (SQL Server + Redis)** | http://localhost:5080/health/ready |
@@ -112,6 +114,47 @@ Open **http://localhost:5173** (Vite proxies `/api` and `/swagger` automatically
 | **Public Edge Delivery** | `GET /api/public/sites/{subdomain}` | Fetch published website JSON (`X-Cache: HIT/MISS`) |
 | | `GET /api/public/sites/{subdomain}/render` | Render published website page as live HTML5 |
 | **Health** | `GET /health` & `GET /health/ready` | Liveness & SQL Server + Redis readiness probes |
+
+---
+
+## gRPC API (`websitebuilder.v1.WebsiteBuilderGrpc`)
+
+Proto contract: `src/WebsiteBuilder.Api/Protos/website_builder.proto`  
+Supports **gRPC Server Reflection**, standard **`grpc.health.v1.Health`**, **JWT Bearer metadata auth**, **server-streaming snapshots**, and canonical DDD-to-gRPC `StatusCode` mapping via `GrpcExceptionInterceptor`.
+
+| RPC | Auth | Description |
+|---|---|---|
+| `GetPublishedSite` | Public | Fetch Redis-cached published website schema & blocks |
+| `RenderPublishedHtml` | Public | Compile and return HTML5 for a published page |
+| `ListTemplates` | Public | List starter templates (optional category filter) |
+| `StreamPublishedSiteSnapshot` | Public (Server Stream) | Stream live version & cache status updates for a subdomain |
+| `GetUserWebsites` | JWT Bearer | List authenticated user's websites |
+| `GetWebsiteById` | JWT Bearer | Get website aggregate with pages & block JSON |
+| `CreateWebsite` | JWT Bearer | Create a new website |
+| `UpdatePageLayout` | JWT Bearer | Save drag-and-drop `blocks_json` for a page |
+| `PublishWebsite` | JWT Bearer | Publish snapshot & refresh Redis cache |
+
+### Example `grpcurl` Commands
+
+```bash
+# List services via gRPC Server Reflection
+grpcurl -plaintext localhost:5090 list
+
+# Fetch Redis-cached published demo website
+grpcurl -plaintext -d '{"subdomain":"siteforge-demo"}' \
+  localhost:5090 websitebuilder.v1.WebsiteBuilderGrpc/GetPublishedSite
+
+# Stream live snapshot updates (Server-Streaming RPC)
+grpcurl -plaintext -d '{"subdomain":"siteforge-demo"}' \
+  localhost:5090 websitebuilder.v1.WebsiteBuilderGrpc/StreamPublishedSiteSnapshot
+
+# Call an authenticated gRPC endpoint using JWT from /api/auth/login
+grpcurl -plaintext -H "authorization: Bearer <YOUR_JWT_TOKEN>" \
+  localhost:5090 websitebuilder.v1.WebsiteBuilderGrpc/GetUserWebsites
+
+# gRPC Health Check
+grpcurl -plaintext localhost:5090 grpc.health.v1.Health/Check
+```
 
 ---
 

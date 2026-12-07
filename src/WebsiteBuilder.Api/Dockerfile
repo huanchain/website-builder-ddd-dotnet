@@ -29,10 +29,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 
 COPY --from=build /app/publish .
 
-ENV ASPNETCORE_URLS=http://+:8080 \
+ENV KestrelPorts__Http=8080 \
+    KestrelPorts__Grpc=8081 \
     DOTNET_EnableDiagnostics=0
 
-EXPOSE 8080
+EXPOSE 8080 8081
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=25s --retries=5 \
     CMD curl -fsS http://localhost:8080/health || exit 1

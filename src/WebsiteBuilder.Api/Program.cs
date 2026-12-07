@@ -3,10 +3,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using WebsiteBuilder.Api.Grpc;
 using WebsiteBuilder.Api.Middleware;
 using WebsiteBuilder.Api.Services;
 using WebsiteBuilder.Api.Swagger;
@@ -17,6 +19,17 @@ using WebsiteBuilder.Infrastructure.Persistence;
 using WebsiteBuilder.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var httpPort = builder.Configuration.GetValue<int>("KestrelPorts:Http", 8080);
+var grpcPort = builder.Configuration.GetValue<int>("KestrelPorts:Grpc", 8081);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    // HTTP/1.1 + HTTP/2 endpoint for REST API, Swagger UI, and Health checks
+    options.ListenAnyIP(httpPort, listen => listen.Protocols = HttpProtocols.Http1AndHttp2);
+    // Dedicated HTTP/2 (h2c) endpoint for native gRPC traffic
+    options.ListenAnyIP(grpcPort, listen => listen.Protocols = HttpProtocols.Http2);
+});
 
 builder.Host.UseSerilog((context, config) =>
     config.ReadFrom.Configuration(context.Configuration)
@@ -35,6 +48,16 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.Services.AddGrpc(options =>
+{
+    options.EnableDetailedErrors = builder.Environment.IsDevelopment();
+    options.MaxReceiveMessageSize = 4 * 1024 * 1024;
+    options.Interceptors.Add<GrpcExceptionInterceptor>();
+});
+builder.Services.AddGrpcReflection();
+builder.Services.AddGrpcHealthChecks()
+    .AddCheck("self", () => HealthCheckResult.Healthy());
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Secret));
@@ -106,6 +129,13 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGrpcService<WebsiteBuilderGrpcService>();
+app.MapGrpcHealthChecksService();
+
+if (swaggerEnabled)
+{
+    app.MapGrpcReflectionService();
+}
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {

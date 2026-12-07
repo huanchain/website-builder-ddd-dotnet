@@ -5,6 +5,8 @@ metadata:
   namespace: website-builder
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
+  KestrelPorts__Http: "8080"
+  KestrelPorts__Grpc: "8081"
   Jwt__Issuer: "WebsiteBuilder.Api"
   Jwt__Audience: "WebsiteBuilder.Client"
   Jwt__ExpiryMinutes: "120"

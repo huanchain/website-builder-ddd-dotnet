@@ -17,7 +17,10 @@ spec:
         - name: api
           image: ghcr.io/huanchain/website-builder-api:latest
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 8081
           envFrom:
             - configMapRef:
                 name: website-builder-config
@@ -52,8 +55,13 @@ spec:
   selector:
     app: api
   ports:
-    - port: 8080
+    - name: http
+      port: 8080
       targetPort: 8080
+    - name: grpc
+      port: 8081
+      targetPort: 8081
+      appProtocol: grpc
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

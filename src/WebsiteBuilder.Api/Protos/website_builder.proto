@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+option csharp_namespace = "WebsiteBuilder.Api.Grpc.V1";
+
+package websitebuilder.v1;
+
+// High-performance gRPC API for the SiteForge DDD Website Builder.
+// Protected endpoints accept JWT via standard metadata header:
+//   authorization: Bearer <jwt-token>
+service WebsiteBuilderGrpc {
+  // Public (Anonymous) — Redis-cached published website retrieval
+  rpc GetPublishedSite (GetPublishedSiteRequest) returns (PublishedSiteReply);
+  rpc RenderPublishedHtml (RenderPublishedHtmlRequest) returns (RenderHtmlReply);
+  rpc ListTemplates (ListTemplatesRequest) returns (ListTemplatesReply);
+
+  // Authenticated (JWT Bearer) — Creator website & drag-and-drop layout management
+  rpc GetUserWebsites (GetUserWebsitesRequest) returns (WebsiteListReply);
+  rpc GetWebsiteById (GetWebsiteByIdRequest) returns (WebsiteDetailReply);
+  rpc CreateWebsite (CreateWebsiteRequest) returns (WebsiteDetailReply);
+  rpc UpdatePageLayout (UpdatePageLayoutRequest) returns (PageReply);
+  rpc PublishWebsite (PublishWebsiteRequest) returns (WebsiteDetailReply);
+
+  // Server-streaming RPC — Subscribe to real-time website publish/layout status updates
+  rpc StreamPublishedSiteSnapshot (GetPublishedSiteRequest) returns (stream SiteSnapshotEvent);
+}
+
+message ThemeSettingsMessage {
+  string primary_color = 1;
+  string secondary_color = 2;
+  string background_color = 3;
+  string surface_color = 4;
+  string text_color = 5;
+  string font_family = 6;
+  int32 border_radius_px = 7;
+}
+
+message SeoMetadataMessage {
+  string meta_title = 1;
+  string meta_description = 2;
+  string og_image_url = 3;
+}
+
+message PageReply {
+  string id = 1;
+  string website_id = 2;
+  string title = 3;
+  string slug = 4;
+  bool is_home_page = 5;
+  int32 order_index = 6;
+  SeoMetadataMessage seo = 7;
+  string blocks_json = 8;
+  string updated_at_utc = 9;
+}
+
+message WebsiteSummaryMessage {
+  string id = 1;
+  string name = 2;
+  string subdomain = 3;
+  string description = 4;
+  string status = 5;
+  int32 page_count = 6;
+  int32 published_version = 7;
+  string published_at_utc = 8;
+  string updated_at_utc = 9;
+}
+
+message WebsiteDetailReply {
+  string id = 1;
+  string owner_id = 2;
+  string name = 3;
+  string subdomain = 4;
+  string description = 5;
+  string status = 6;
+  int32 published_version = 7;
+  string published_at_utc = 8;
+  ThemeSettingsMessage theme = 9;
+  repeated PageReply pages = 10;
+  string created_at_utc = 11;
+  string updated_at_utc = 12;
+}
+
+message GetPublishedSiteRequest {
+  string subdomain = 1;
+}
+
+message PublishedSiteReply {
+  string website_id = 1;
+  string name = 2;
+  string subdomain = 3;
+  string description = 4;
+  int32 version = 5;
+  string published_at_utc = 6;
+  ThemeSettingsMessage theme = 7;
+  repeated PageReply pages = 8;
+  bool served_from_cache = 9;
+}
+
+message RenderPublishedHtmlRequest {
+  string subdomain = 1;
+  string slug = 2;
+}
+
+message RenderHtmlReply {
+  string subdomain = 1;
+  string slug = 2;
+  string html = 3;
+  bool served_from_cache = 4;
+}
+
+message ListTemplatesRequest {
+  string category = 1;
+}
+
+message TemplateMessage {
+  string id = 1;
+  string name = 2;
+  string category = 3;
+  string description = 4;
+  string thumbnail_url = 5;
+  ThemeSettingsMessage theme = 6;
+  string default_blocks_json = 7;
+  bool is_featured = 8;
+}
+
+message ListTemplatesReply {
+  repeated TemplateMessage templates = 1;
+}
+
+message GetUserWebsitesRequest {}
+
+message WebsiteListReply {
+  repeated WebsiteSummaryMessage websites = 1;
+}
+
+message GetWebsiteByIdRequest {
+  string website_id = 1;
+}
+
+message CreateWebsiteRequest {
+  string name = 1;
+  string subdomain = 2;
+  string description = 3;
+  ThemeSettingsMessage theme = 4;
+  string starter_blocks_json = 5;
+}
+
+message UpdatePageLayoutRequest {
+  string website_id = 1;
+  string page_id = 2;
+  string blocks_json = 3;
+}
+
+message PublishWebsiteRequest {
+  string website_id = 1;
+}
+
+message SiteSnapshotEvent {
+  string subdomain = 1;
+  int32 version = 2;
+  bool served_from_cache = 3;
+  int32 page_count = 4;
+  string emitted_at_utc = 5;
+}
