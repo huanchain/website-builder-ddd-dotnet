@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   DndContext,
   DragEndEvent,
@@ -31,9 +31,12 @@ import {
   FileText,
   Palette,
   ExternalLink,
-  CheckCircle2
+  CheckCircle2,
+  Wifi,
+  WifiOff
 } from 'lucide-react';
 import { useBuilderStore } from '../../store/useBuilderStore';
+import { useWebsiteWebSocket } from '../../hooks/useWebsiteWebSocket';
 import { BlockNode, BlockType, ThemeSettings } from '../../types/builder';
 import { api, compileLocalHtml } from '../../api/client';
 import { ComponentPalette } from './ComponentPalette';
@@ -133,6 +136,8 @@ export const BuilderWorkspace: React.FC = () => {
     updateBlockProp,
     updateBlockStyle,
     updateThemeLocal,
+    applyRemoteBlocks,
+    applyRemoteTheme,
     syncWebsiteFromServer,
     markSaved,
     undo,
@@ -145,6 +150,51 @@ export const BuilderWorkspace: React.FC = () => {
   const [publishing, setPublishing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const suppressNextBroadcastRef = useRef(false);
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const {
+    status: wsStatus,
+    connectionId: myConnectionId,
+    collaborators,
+    sendCursorSelect,
+    sendLayoutDraft,
+    sendThemeDraft
+  } = useWebsiteWebSocket({
+    websiteId: website?.id ?? null,
+    enabled: Boolean(website && !isOfflineSandbox),
+    onRemoteLayoutDraft: (pageId, remoteBlocks, actor) => {
+      suppressNextBroadcastRef.current = true;
+      applyRemoteBlocks(pageId, remoteBlocks);
+      notify(`${actor} updated layout live`);
+    },
+    onRemoteThemeDraft: (remoteTheme, actor) => {
+      applyRemoteTheme(remoteTheme);
+      notify(`${actor} updated theme live`);
+    },
+    onServerEvent: (_type, message) => notify(message)
+  });
+
+  useEffect(() => {
+    if (!website || isOfflineSandbox) return;
+    sendCursorSelect(selectedBlockId);
+  }, [selectedBlockId, website?.id, isOfflineSandbox, sendCursorSelect]);
+
+  useEffect(() => {
+    if (!website || !activePageId || isOfflineSandbox || !isDirty) return;
+    if (suppressNextBroadcastRef.current) {
+      suppressNextBroadcastRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      sendLayoutDraft(activePageId, blocks);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [blocks, activePageId, website?.id, isOfflineSandbox, isDirty, sendLayoutDraft]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const { setNodeRef: setCanvasDropRef, isOver: isCanvasOver } = useDroppable({ id: 'canvas-dropzone' });
@@ -153,11 +203,6 @@ export const BuilderWorkspace: React.FC = () => {
 
   const activePage = website.pages.find((p) => p.id === activePageId) ?? website.pages[0];
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) ?? null;
-
-  const notify = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3000);
-  };
 
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
@@ -358,6 +403,32 @@ export const BuilderWorkspace: React.FC = () => {
 
           {/* Actions */}
           <div className="flex items-center gap-2">
+            {!isOfflineSandbox && (
+              <div
+                className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${
+                  wsStatus === 'connected'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+                title={
+                  collaborators.length > 0
+                    ? `Online: ${collaborators.map((c) => c.displayName).join(', ')}`
+                    : 'WebSocket live collaboration'
+                }
+              >
+                {wsStatus === 'connected' ? (
+                  <>
+                    <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Live • {Math.max(1, collaborators.length)} online</span>
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="w-3.5 h-3.5" />
+                    <span>{wsStatus === 'connecting' ? 'Connecting...' : 'Offline'}</span>
+                  </>
+                )}
+              </div>
+            )}
             <button
               onClick={handlePreview}
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white flex items-center gap-1.5 transition"
@@ -439,7 +510,15 @@ export const BuilderWorkspace: React.FC = () => {
                 />
               )}
               {leftTab === 'theme' && (
-                <ThemePanel theme={website.theme} onChange={updateThemeLocal} />
+                <ThemePanel
+                  theme={website.theme}
+                  onChange={(nextTheme) => {
+                    updateThemeLocal(nextTheme);
+                    if (!isOfflineSandbox) {
+                      sendThemeDraft(nextTheme);
+                    }
+                  }}
+                />
               )}
             </div>
           </aside>
@@ -472,19 +551,30 @@ export const BuilderWorkspace: React.FC = () => {
                 </div>
               ) : (
                 <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-                  {blocks.map((block) => (
-                    <SortableCanvasBlock
-                      key={block.id}
-                      block={block}
-                      theme={website.theme}
-                      isSelected={block.id === selectedBlockId}
-                      onSelect={() => selectBlock(block.id)}
-                      onMoveUp={() => moveBlockStep(block.id, 'up')}
-                      onMoveDown={() => moveBlockStep(block.id, 'down')}
-                      onDuplicate={() => duplicateBlock(block.id)}
-                      onDelete={() => deleteBlock(block.id)}
-                    />
-                  ))}
+                  {blocks.map((block) => {
+                    const peer = collaborators.find(
+                      (c) => c.connectionId !== myConnectionId && c.selectedBlockId === block.id
+                    );
+                    return (
+                      <div key={block.id} className="relative">
+                        {peer && (
+                          <span className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-semibold shadow">
+                            {peer.displayName} editing
+                          </span>
+                        )}
+                        <SortableCanvasBlock
+                          block={block}
+                          theme={website.theme}
+                          isSelected={block.id === selectedBlockId}
+                          onSelect={() => selectBlock(block.id)}
+                          onMoveUp={() => moveBlockStep(block.id, 'up')}
+                          onMoveDown={() => moveBlockStep(block.id, 'down')}
+                          onDuplicate={() => duplicateBlock(block.id)}
+                          onDelete={() => deleteBlock(block.id)}
+                        />
+                      </div>
+                    );
+                  })}
                 </SortableContext>
               )}
             </div>

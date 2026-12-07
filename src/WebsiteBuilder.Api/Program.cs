@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using WebsiteBuilder.Api.Grpc;
 using WebsiteBuilder.Api.Middleware;
+using WebsiteBuilder.Api.Realtime;
 using WebsiteBuilder.Api.Services;
 using WebsiteBuilder.Api.Swagger;
 using WebsiteBuilder.Application;
@@ -41,6 +42,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddSingleton<WebsiteWebSocketManager>();
+builder.Services.AddSingleton<IRealtimeEventPublisher>(sp => sp.GetRequiredService<WebsiteWebSocketManager>());
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -76,6 +79,21 @@ builder.Services
             ValidAudience = jwtOptions.Audience,
             IssuerSigningKey = signingKey,
             ClockSkew = TimeSpan.FromMinutes(1)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/ws"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -125,10 +143,15 @@ if (swaggerEnabled)
 }
 
 app.UseCors("FrontendPolicy");
+app.UseWebSockets(new WebSocketOptions
+{
+    KeepAliveInterval = TimeSpan.FromSeconds(30)
+});
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapWebsiteBuilderWebSockets();
 app.MapGrpcService<WebsiteBuilderGrpcService>();
 app.MapGrpcHealthChecksService();
 

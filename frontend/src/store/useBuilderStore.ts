@@ -29,6 +29,8 @@ interface BuilderState {
   updateBlockStyle: (blockId: string, key: string, value: string) => void;
 
   updateThemeLocal: (theme: ThemeSettings) => void;
+  applyRemoteBlocks: (pageId: string, blocks: BlockNode[]) => void;
+  applyRemoteTheme: (theme: ThemeSettings) => void;
   syncWebsiteFromServer: (website: WebsiteDetail) => void;
   markSaved: () => void;
 
@@ -205,6 +207,25 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     const { website } = get();
     if (!website) return;
     set({ website: { ...website, theme }, isDirty: true });
+  },
+
+  applyRemoteBlocks: (pageId, incomingBlocks) => {
+    const { website, activePageId } = get();
+    if (!website) return;
+    const cloned = cloneBlocks(incomingBlocks);
+    set({
+      website: {
+        ...website,
+        pages: website.pages.map((p) => (p.id === pageId ? { ...p, blocks: cloned } : p))
+      },
+      blocks: activePageId === pageId ? cloned : get().blocks
+    });
+  },
+
+  applyRemoteTheme: (theme) => {
+    const { website } = get();
+    if (!website) return;
+    set({ website: { ...website, theme } });
   },
 
   syncWebsiteFromServer: (website) => {

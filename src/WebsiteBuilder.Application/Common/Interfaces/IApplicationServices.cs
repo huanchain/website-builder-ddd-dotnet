@@ -29,6 +29,19 @@ public interface ICurrentUserService
     bool IsAuthenticated { get; }
 }
 
+public sealed record RealtimeEventMessage(
+    string Type,
+    Guid WebsiteId,
+    Guid? PageId,
+    string? Actor,
+    object? Payload,
+    DateTime TimestampUtc);
+
+public interface IRealtimeEventPublisher
+{
+    Task PublishWebsiteEventAsync(RealtimeEventMessage message, CancellationToken cancellationToken = default);
+}
+
 public interface IHtmlRendererService
 {
     string RenderPageHtml(Website website, Page page);

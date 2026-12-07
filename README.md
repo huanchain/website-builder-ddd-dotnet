@@ -1,6 +1,6 @@
-# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + React + SQL Server + Redis)
+# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + WebSocket + React + SQL Server + Redis)
 
-A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
+A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **WebSockets (Live Collaboration + Redis Pub/Sub Backplane)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
 
 ---
 
@@ -10,14 +10,14 @@ A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** us
 flowchart LR
     User["Creator / Visitor Browser"] --> Nginx["Nginx Gateway / React SPA (:3000)"]
     GrpcClient["gRPC Client / Microservice"] -->|"HTTP/2 gRPC (:5090)"| Api
-    Nginx -->|/api & /swagger| Api[".NET 8 Web API + Swagger + gRPC (:5080 / :5090)"]
+    Nginx -->|"/api, /swagger & /ws (WebSocket)"| Api[".NET 8 Web API + Swagger + gRPC + WS (:5080 / :5090)"]
     subgraph DDD["DDD Backend (.NET 8)"]
         Api --> App["Application Layer (CQRS / MediatR / FluentValidation)"]
         App --> Domain["Domain Layer (Aggregates, Value Objects, Domain Events)"]
-        App --> Infra["Infrastructure Layer (EF Core, Redis, JWT, HTML Compiler)"]
+        App --> Infra["Infrastructure Layer (EF Core, Redis Cache/PubSub, JWT, HTML Compiler)"]
     end
     Infra --> Sql[("SQL Server 2022")]
-    Infra <--> Redis[("Redis 7 Cache")]
+    Infra <--> Redis[("Redis 7 Cache + Pub/Sub")]
 ```
 
 ### Key Features
@@ -52,6 +52,7 @@ Once healthy (SQL Server migrations and demo seed data run automatically on star
 | **React Website Builder UI** | http://localhost:3000 |
 | **Swagger / OpenAPI Docs** | http://localhost:5080/swagger (or http://localhost:3000/swagger) |
 | **gRPC Endpoint (HTTP/2 + Reflection)** | `localhost:5090` (`websitebuilder.v1.WebsiteBuilderGrpc`) |
+| **WebSocket Live Collaboration** | `ws://localhost:5080/ws/websites/{websiteId}?access_token=<JWT>` |
 | **Live Published Demo Site (HTML)** | http://localhost:5080/api/public/sites/siteforge-demo/render |
 | **Live Published Demo Site (JSON + Redis `X-Cache`)** | http://localhost:5080/api/public/sites/siteforge-demo |
 | **Readiness Health Check (SQL Server + Redis)** | http://localhost:5080/health/ready |
@@ -154,6 +155,28 @@ grpcurl -plaintext -H "authorization: Bearer <YOUR_JWT_TOKEN>" \
 
 # gRPC Health Check
 grpcurl -plaintext localhost:5090 grpc.health.v1.Health/Check
+```
+
+---
+
+## WebSocket Live Collaboration (`/ws/websites/{websiteId}`)
+
+Native ASP.NET Core WebSockets backed by a **Redis Pub/Sub backplane** (`wb:ws:broadcast`) so live collaboration scales cleanly across multiple API replicas in Docker or Kubernetes.
+
+- **Auth:** Pass JWT via `?access_token=<JWT>` query string (for browser `WebSocket`) or `Authorization: Bearer <JWT>` header.
+- **Client → Server Messages:**
+  - `{"type":"ping"}` → replies `{"type":"pong"}`
+  - `{"type":"cursor.select","blockId":"hero-1"}` → broadcasts collaborator selection badge to other editors
+  - `{"type":"layout.draft","pageId":"<guid>","blocks":[...]}` → real-time drag-and-drop canvas sync across tabs/users
+  - `{"type":"theme.draft","theme":{...}}` → live theme synchronization
+- **Server → Client Events (including DDD Domain Events):**
+  - `connected`, `presence.updated`, `layout.draft`, `theme.draft`, `layout.saved`, `website.published`, `website.unpublished`, `website.updated`
+
+```bash
+# Test WebSocket endpoint with wscat
+npx wscat -c "ws://localhost:5080/ws/websites/<WEBSITE_ID>?access_token=<JWT_TOKEN>"
+> {"type":"ping"}
+< {"type":"pong","timestampUtc":"..."}
 ```
 
 ---

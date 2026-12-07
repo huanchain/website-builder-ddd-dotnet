@@ -13,6 +13,11 @@ export default defineConfig({
       '/swagger': {
         target: 'http://localhost:5080',
         changeOrigin: true
+      },
+      '/ws': {
+        target: 'http://localhost:5080',
+        ws: true,
+        changeOrigin: true
       }
     }
   }
