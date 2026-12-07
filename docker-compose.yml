@@ -35,6 +35,51 @@ services:
     networks:
       - websitebuilder-net
 
+  kafka:
+    image: apache/kafka:3.8.1
+    container_name: websitebuilder-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,EXTERNAL://localhost:${KAFKA_PORT:-9092}"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks:
+      - websitebuilder-net
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: websitebuilder-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: "siteforge-local"
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "kafka:29092"
+    ports:
+      - "${KAFKA_UI_PORT:-8085}:8080"
+    networks:
+      - websitebuilder-net
+    restart: unless-stopped
+
   api:
     build:
       context: .
@@ -45,12 +90,16 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Development}"
       KestrelPorts__Http: "8080"
       KestrelPorts__Grpc: "8081"
       ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=WebsiteBuilderDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd2026};TrustServerCertificate=True;MultipleActiveResultSets=true"
       ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:-RedisStrong!Pass2026},abortConnect=false"
+      Kafka__Enabled: "true"
+      Kafka__BootstrapServers: "kafka:29092"
       Jwt__Secret: "${JWT_SECRET:-SuperSecretWebsiteBuilderJwtKey_ChangeMeInProduction_2026!}"
       Jwt__Issuer: "${JWT_ISSUER:-WebsiteBuilder.Api}"
       Jwt__Audience: "${JWT_AUDIENCE:-WebsiteBuilder.Client}"
@@ -85,6 +134,7 @@ services:
 volumes:
   sqlserver_data:
   redis_data:
+  kafka_data:
 
 networks:
   websitebuilder-net:

@@ -37,6 +37,37 @@ public sealed record RealtimeEventMessage(
     object? Payload,
     DateTime TimestampUtc);
 
+public sealed record IntegrationEventEnvelope(
+    Guid EventId,
+    string EventType,
+    string AggregateId,
+    DateTime OccurredOnUtc,
+    object Payload);
+
+public interface IEventBusPublisher
+{
+    Task PublishAsync(
+        string topic,
+        string partitionKey,
+        IntegrationEventEnvelope envelope,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record ConsumedKafkaEventRecord(
+    string Topic,
+    int Partition,
+    long Offset,
+    string Key,
+    string EventType,
+    string PayloadJson,
+    DateTime ConsumedAtUtc);
+
+public interface IKafkaEventAuditStore
+{
+    void Record(ConsumedKafkaEventRecord record);
+    IReadOnlyList<ConsumedKafkaEventRecord> GetRecent(int limit = 50);
+}
+
 public interface IRealtimeEventPublisher
 {
     Task PublishWebsiteEventAsync(RealtimeEventMessage message, CancellationToken cancellationToken = default);

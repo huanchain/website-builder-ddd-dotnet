@@ -119,7 +119,8 @@ var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "loc
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
     .AddSqlServer(sqlConnection, name: "sqlserver", tags: ["ready"])
-    .AddRedis(redisConnection, name: "redis", tags: ["ready"]);
+    .AddRedis(redisConnection, name: "redis", tags: ["ready"])
+    .AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"]);
 
 var app = builder.Build();
 

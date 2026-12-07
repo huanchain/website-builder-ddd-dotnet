@@ -12,3 +12,5 @@ data:
   Jwt__ExpiryMinutes: "120"
   Swagger__Enabled: "true"
   Database__AutoMigrate: "true"
+  Kafka__Enabled: "true"
+  Kafka__BootstrapServers: "kafka:9092"

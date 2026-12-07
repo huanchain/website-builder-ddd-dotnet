@@ -1,6 +1,6 @@
-# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + WebSocket + React + SQL Server + Redis)
+# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + WebSocket + Kafka + React + SQL Server + Redis)
 
-A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **WebSockets (Live Collaboration + Redis Pub/Sub Backplane)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
+A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **WebSockets (Live Collaboration + Redis Pub/Sub)**, **Apache Kafka (KRaft Event Streaming + Consumer Worker + Kafka UI)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
 
 ---
 
@@ -14,10 +14,12 @@ flowchart LR
     subgraph DDD["DDD Backend (.NET 8)"]
         Api --> App["Application Layer (CQRS / MediatR / FluentValidation)"]
         App --> Domain["Domain Layer (Aggregates, Value Objects, Domain Events)"]
-        App --> Infra["Infrastructure Layer (EF Core, Redis Cache/PubSub, JWT, HTML Compiler)"]
+        App --> Infra["Infrastructure Layer (EF Core, Redis, Kafka Producer/Consumer, JWT)"]
     end
     Infra --> Sql[("SQL Server 2022")]
     Infra <--> Redis[("Redis 7 Cache + Pub/Sub")]
+    Infra <--> Kafka[("Apache Kafka KRaft (:9092)")]
+    Kafka --> KafkaUI["Kafka UI (:8085)"]
 ```
 
 ### Key Features
@@ -53,9 +55,11 @@ Once healthy (SQL Server migrations and demo seed data run automatically on star
 | **Swagger / OpenAPI Docs** | http://localhost:5080/swagger (or http://localhost:3000/swagger) |
 | **gRPC Endpoint (HTTP/2 + Reflection)** | `localhost:5090` (`websitebuilder.v1.WebsiteBuilderGrpc`) |
 | **WebSocket Live Collaboration** | `ws://localhost:5080/ws/websites/{websiteId}?access_token=<JWT>` |
+| **Apache Kafka Broker (KRaft)** | `localhost:9092` (internal `kafka:29092`) |
+| **Kafka UI (Topics & Messages Explorer)** | http://localhost:8085 |
 | **Live Published Demo Site (HTML)** | http://localhost:5080/api/public/sites/siteforge-demo/render |
 | **Live Published Demo Site (JSON + Redis `X-Cache`)** | http://localhost:5080/api/public/sites/siteforge-demo |
-| **Readiness Health Check (SQL Server + Redis)** | http://localhost:5080/health/ready |
+| **Readiness Health Check (SQL Server + Redis + Kafka)** | http://localhost:5080/health/ready |
 
 ### Seeded Demo Credentials
 - **Email:** `demo@siteforge.dev`
@@ -114,7 +118,9 @@ Open **http://localhost:5173** (Vite proxies `/api` and `/swagger` automatically
 | | `POST /api/templates/{id}/create-website` | Clone a template into a new website |
 | **Public Edge Delivery** | `GET /api/public/sites/{subdomain}` | Fetch published website JSON (`X-Cache: HIT/MISS`) |
 | | `GET /api/public/sites/{subdomain}/render` | Render published website page as live HTML5 |
-| **Health** | `GET /health` & `GET /health/ready` | Liveness & SQL Server + Redis readiness probes |
+| **Kafka Events** | `GET /api/events/topics` | List configured Kafka topics & broker metadata |
+| | `GET /api/events/recent` | Inspect recent domain events consumed from Kafka |
+| **Health** | `GET /health` & `GET /health/ready` | Liveness & SQL Server + Redis + Kafka readiness probes |
 
 ---
 
@@ -178,6 +184,21 @@ npx wscat -c "ws://localhost:5080/ws/websites/<WEBSITE_ID>?access_token=<JWT_TOK
 > {"type":"ping"}
 < {"type":"pong","timestampUtc":"..."}
 ```
+
+---
+
+## Apache Kafka Event Streaming (KRaft Mode)
+
+Every DDD Domain Event is automatically published as a versioned JSON `IntegrationEventEnvelope` via `Confluent.Kafka` (`Acks=All`, idempotence enabled, Snappy compression) and consumed by `KafkaDomainEventConsumerService` with manual offset commit:
+
+| Kafka Topic | Partition Key | Events |
+|---|---|---|
+| `siteforge.users.events` | `UserId` | `user.registered` |
+| `siteforge.websites.events` | `WebsiteId` | `website.created`, `website.updated`, `website.published`, `website.unpublished` |
+| `siteforge.pages.events` | `WebsiteId` | `page.layout.updated` |
+
+- Inspect topics & live payloads visually at **http://localhost:8085** (**Kafka UI**) or via Swagger at **`GET /api/events/recent`**.
+- Deploy in Kubernetes with `kubectl apply -f deploy/k8s/kafka.yaml`.
 
 ---
 

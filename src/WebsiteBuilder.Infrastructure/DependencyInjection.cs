@@ -5,6 +5,7 @@ using StackExchange.Redis;
 using WebsiteBuilder.Application.Common.Interfaces;
 using WebsiteBuilder.Domain.Repositories;
 using WebsiteBuilder.Infrastructure.Caching;
+using WebsiteBuilder.Infrastructure.Messaging;
 using WebsiteBuilder.Infrastructure.Persistence;
 using WebsiteBuilder.Infrastructure.Persistence.Repositories;
 using WebsiteBuilder.Infrastructure.Rendering;
@@ -43,6 +44,11 @@ public static class DependencyInjection
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IHtmlRendererService, HtmlRendererService>();
+
+        services.Configure<KafkaOptions>(configuration.GetSection(KafkaOptions.SectionName));
+        services.AddSingleton<IKafkaEventAuditStore, InMemoryKafkaEventAuditStore>();
+        services.AddSingleton<IEventBusPublisher, KafkaEventBusPublisher>();
+        services.AddHostedService<KafkaDomainEventConsumerService>();
 
         return services;
     }
