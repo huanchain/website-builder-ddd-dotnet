@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+out/
+*.user
+*.suo
+*.cache
+*.log
+.vs/
+TestResults/
+coverage*/
+
+# Node / React
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Environment & Secrets
+.env
+.env.local
+.env.production
+deploy/k8s/secret.yaml
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

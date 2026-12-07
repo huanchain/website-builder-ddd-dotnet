@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: website-builder-config
+  namespace: website-builder
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  Jwt__Issuer: "WebsiteBuilder.Api"
+  Jwt__Audience: "WebsiteBuilder.Client"
+  Jwt__ExpiryMinutes: "120"
+  Swagger__Enabled: "true"
+  Database__AutoMigrate: "true"

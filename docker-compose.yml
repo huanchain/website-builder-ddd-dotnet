@@ -1,0 +1,88 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: websitebuilder-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd2026}"
+      MSSQL_PID: "Developer"
+    ports:
+      - "${SQLSERVER_PORT:-1433}:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd2026}" -C -Q "SELECT 1" || exit 1
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - websitebuilder-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: websitebuilder-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-RedisStrong!Pass2026}"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-RedisStrong!Pass2026}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - websitebuilder-net
+
+  api:
+    build:
+      context: .
+      dockerfile: src/WebsiteBuilder.Api/Dockerfile
+    container_name: websitebuilder-api
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Development}"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=WebsiteBuilderDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd2026};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:-RedisStrong!Pass2026},abortConnect=false"
+      Jwt__Secret: "${JWT_SECRET:-SuperSecretWebsiteBuilderJwtKey_ChangeMeInProduction_2026!}"
+      Jwt__Issuer: "${JWT_ISSUER:-WebsiteBuilder.Api}"
+      Jwt__Audience: "${JWT_AUDIENCE:-WebsiteBuilder.Client}"
+      Jwt__ExpiryMinutes: "${JWT_EXPIRY_MINUTES:-120}"
+      Swagger__Enabled: "${SWAGGER_ENABLED:-true}"
+      Database__AutoMigrate: "${AUTO_MIGRATE:-true}"
+      Cors__AllowedOrigins__0: "http://localhost:${WEB_PORT:-3000}"
+      Cors__AllowedOrigins__1: "http://localhost:5173"
+    ports:
+      - "${API_PORT:-5080}:8080"
+    networks:
+      - websitebuilder-net
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: "${VITE_API_BASE_URL:-/api}"
+    container_name: websitebuilder-web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    networks:
+      - websitebuilder-net
+    restart: unless-stopped
+
+volumes:
+  sqlserver_data:
+  redis_data:
+
+networks:
+  websitebuilder-net:
+    driver: bridge
