@@ -214,7 +214,8 @@ public sealed class DeleteWebsiteCommandHandler(
     IWebsiteRepository websiteRepository,
     IUnitOfWork unitOfWork,
     ICurrentUserService currentUserService,
-    ICacheService cacheService)
+    ICacheService cacheService,
+    IWebsiteSearchService searchService)
     : IRequestHandler<DeleteWebsiteCommand>
 {
     public async Task Handle(DeleteWebsiteCommand request, CancellationToken cancellationToken)
@@ -235,5 +236,6 @@ public sealed class DeleteWebsiteCommandHandler(
         await cacheService.RemoveAsync(CacheKeys.WebsiteDetail(website.Id), cancellationToken);
         await cacheService.RemoveAsync(CacheKeys.UserWebsites(ownerId), cancellationToken);
         await cacheService.RemoveAsync(CacheKeys.PublishedSite(subdomain), cancellationToken);
+        await searchService.DeleteWebsiteAsync(website.Id, cancellationToken);
     }
 }

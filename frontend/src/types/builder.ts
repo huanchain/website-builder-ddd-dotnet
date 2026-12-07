@@ -120,4 +120,25 @@ export interface PublishedWebsiteDto {
   servedFromCache: boolean;
 }
 
+export interface WebsiteSearchHit {
+  id: string;
+  name: string;
+  subdomain: string;
+  description: string;
+  status: 'Draft' | 'Published' | 'Archived';
+  pageTitles: string[];
+  publishedVersion: number;
+  score: number;
+  updatedAtUtc: string;
+}
+
+export interface WebsiteSearchResponse {
+  query: string;
+  totalHits: number;
+  page: number;
+  pageSize: number;
+  engine: string;
+  hits: WebsiteSearchHit[];
+}
+
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';

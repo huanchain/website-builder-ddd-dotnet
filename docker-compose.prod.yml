@@ -58,6 +58,24 @@ services:
     networks:
       - prod-net
 
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    environment:
+      discovery.type: "single-node"
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_prod_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    restart: always
+    networks:
+      - prod-net
+
   api:
     image: ghcr.io/${GITHUB_OWNER:-huanchain}/website-builder-api:${IMAGE_TAG:-latest}
     build:
@@ -70,6 +88,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       KestrelPorts__Http: "8080"
@@ -78,6 +98,8 @@ services:
       ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD},abortConnect=false"
       Kafka__Enabled: "true"
       Kafka__BootstrapServers: "kafka:29092"
+      Elasticsearch__Enabled: "true"
+      Elasticsearch__Uri: "http://elasticsearch:9200"
       Jwt__Secret: "${JWT_SECRET:?JWT_SECRET is required}"
       Jwt__Issuer: "${JWT_ISSUER:-WebsiteBuilder.Api}"
       Jwt__Audience: "${JWT_AUDIENCE:-WebsiteBuilder.Client}"
@@ -120,6 +142,7 @@ volumes:
   sqlserver_prod_data:
   redis_prod_data:
   kafka_prod_data:
+  elasticsearch_prod_data:
 
 networks:
   prod-net:

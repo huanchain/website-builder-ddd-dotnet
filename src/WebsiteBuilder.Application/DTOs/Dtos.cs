@@ -102,6 +102,25 @@ public sealed record ExportHtmlResultDto(
     string PageSlug,
     string Html);
 
+public sealed record WebsiteSearchHitDto(
+    Guid Id,
+    string Name,
+    string Subdomain,
+    string Description,
+    string Status,
+    IReadOnlyList<string> PageTitles,
+    int PublishedVersion,
+    double Score,
+    DateTime UpdatedAtUtc);
+
+public sealed record WebsiteSearchResponseDto(
+    string Query,
+    long TotalHits,
+    int Page,
+    int PageSize,
+    string Engine,
+    IReadOnlyList<WebsiteSearchHitDto> Hits);
+
 public static class DtoMapper
 {
     public static UserDto ToDto(this User user) => new(

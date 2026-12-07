@@ -9,6 +9,7 @@ using WebsiteBuilder.Infrastructure.Messaging;
 using WebsiteBuilder.Infrastructure.Persistence;
 using WebsiteBuilder.Infrastructure.Persistence.Repositories;
 using WebsiteBuilder.Infrastructure.Rendering;
+using WebsiteBuilder.Infrastructure.Search;
 using WebsiteBuilder.Infrastructure.Security;
 
 namespace WebsiteBuilder.Infrastructure;
@@ -49,6 +50,9 @@ public static class DependencyInjection
         services.AddSingleton<IKafkaEventAuditStore, InMemoryKafkaEventAuditStore>();
         services.AddSingleton<IEventBusPublisher, KafkaEventBusPublisher>();
         services.AddHostedService<KafkaDomainEventConsumerService>();
+
+        services.Configure<ElasticsearchOptions>(configuration.GetSection(ElasticsearchOptions.SectionName));
+        services.AddSingleton<IWebsiteSearchService, ElasticsearchWebsiteSearchService>();
 
         return services;
     }

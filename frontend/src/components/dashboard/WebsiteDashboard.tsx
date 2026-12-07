@@ -8,7 +8,10 @@ import {
   LogOut,
   Sparkles,
   FileCode2,
-  Edit3
+  Edit3,
+  Search,
+  X,
+  RefreshCw
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { UserDto, WebsiteDetail, WebsiteSummary, WebsiteTemplate } from '../../types/builder';
@@ -35,6 +38,10 @@ export const WebsiteDashboard: React.FC<WebsiteDashboardProps> = ({
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchEngine, setSearchEngine] = useState<string | null>(null);
+  const [searchResultSites, setSearchResultSites] = useState<WebsiteSummary[] | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -86,10 +93,46 @@ export const WebsiteDashboard: React.FC<WebsiteDashboardProps> = ({
     try {
       await api.websites.delete(id);
       setWebsites((prev) => prev.filter((w) => w.id !== id));
+      setSearchResultSites((prev) => (prev ? prev.filter((w) => w.id !== id) : null));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed.');
     }
   };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResultSites(null);
+      setSearchEngine(null);
+      return;
+    }
+
+    setSearching(true);
+    setError(null);
+    try {
+      const res = await api.search.myWebsites(trimmed);
+      setSearchEngine(res.engine);
+      setSearchResultSites(
+        res.hits.map((h) => ({
+          id: h.id,
+          name: h.name,
+          subdomain: h.subdomain,
+          description: h.description,
+          status: h.status,
+          pageCount: h.pageTitles.length,
+          publishedVersion: h.publishedVersion,
+          updatedAtUtc: h.updatedAtUtc
+        }))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Search failed.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const displayedWebsites = searchResultSites ?? websites;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -140,11 +183,11 @@ export const WebsiteDashboard: React.FC<WebsiteDashboardProps> = ({
         )}
 
         <section>
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
             <div>
               <h2 className="text-2xl font-bold text-white">Your Websites</h2>
               <p className="text-sm text-slate-400">
-                Manage drag-and-drop websites persisted in SQL Server and cached via Redis.
+                Manage drag-and-drop websites persisted in SQL Server, cached in Redis, and indexed in Elasticsearch.
               </p>
             </div>
             <button
@@ -159,21 +202,72 @@ export const WebsiteDashboard: React.FC<WebsiteDashboardProps> = ({
             </button>
           </div>
 
+          <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-2 mb-6">
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Full-text search across website names, subdomains & page block copy (Elasticsearch)..."
+                className="w-full pl-10 pr-9 py-2.5 bg-slate-900 border border-slate-800 focus:border-blue-500 rounded-xl text-sm text-white focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResultSites(null);
+                    setSearchEngine(null);
+                  }}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={searching}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium text-white transition"
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+            <button
+              type="button"
+              onClick={() => api.search.reindex().catch(() => undefined)}
+              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white transition"
+              title="Reindex websites in Elasticsearch"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            {searchEngine && (
+              <span className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                {searchEngine}: {displayedWebsites.length} hit(s)
+              </span>
+            )}
+          </form>
+
           {loading ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="h-44 rounded-2xl bg-slate-900 border border-slate-800 animate-pulse" />
               ))}
             </div>
-          ) : websites.length === 0 ? (
+          ) : displayedWebsites.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center bg-slate-900/40">
               <Globe className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-              <h3 className="text-lg font-semibold text-white mb-1">No websites yet</h3>
-              <p className="text-sm text-slate-400 mb-5">Start from scratch or clone a starter template below.</p>
+              <h3 className="text-lg font-semibold text-white mb-1">
+                {searchResultSites ? 'No matching websites found' : 'No websites yet'}
+              </h3>
+              <p className="text-sm text-slate-400 mb-5">
+                {searchResultSites
+                  ? 'Try another search term or clear the search filter.'
+                  : 'Start from scratch or clone a starter template below.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {websites.map((site) => (
+              {displayedWebsites.map((site) => (
                 <div
                   key={site.id}
                   className="bg-slate-900 border border-slate-800 hover:border-blue-500/50 rounded-2xl p-5 flex flex-col justify-between transition"

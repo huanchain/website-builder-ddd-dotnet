@@ -120,7 +120,8 @@ builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
     .AddSqlServer(sqlConnection, name: "sqlserver", tags: ["ready"])
     .AddRedis(redisConnection, name: "redis", tags: ["ready"])
-    .AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"]);
+    .AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"])
+    .AddCheck<ElasticsearchHealthCheck>("elasticsearch", tags: ["ready"]);
 
 var app = builder.Build();
 

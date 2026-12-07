@@ -13,12 +13,19 @@ namespace WebsiteBuilder.Infrastructure.Persistence;
 public sealed class DatabaseSeeder(
     ApplicationDbContext dbContext,
     IPasswordHasher passwordHasher,
+    IWebsiteSearchService searchService,
     ILogger<DatabaseSeeder> logger)
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         await SeedTemplatesAsync(cancellationToken);
         await SeedDemoUserAndWebsiteAsync(cancellationToken);
+
+        var allSites = await dbContext.Websites.Include(w => w.Pages).ToListAsync(cancellationToken);
+        if (allSites.Count > 0)
+        {
+            await searchService.ReindexAllAsync(allSites, cancellationToken);
+        }
     }
 
     private async Task SeedTemplatesAsync(CancellationToken cancellationToken)

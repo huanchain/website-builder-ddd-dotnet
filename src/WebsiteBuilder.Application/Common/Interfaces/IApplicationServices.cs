@@ -68,6 +68,20 @@ public interface IKafkaEventAuditStore
     IReadOnlyList<ConsumedKafkaEventRecord> GetRecent(int limit = 50);
 }
 
+public interface IWebsiteSearchService
+{
+    Task IndexWebsiteAsync(Website website, CancellationToken cancellationToken = default);
+    Task DeleteWebsiteAsync(Guid websiteId, CancellationToken cancellationToken = default);
+    Task<DTOs.WebsiteSearchResponseDto> SearchWebsitesAsync(
+        string query,
+        Guid? ownerId = null,
+        bool publishedOnly = false,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default);
+    Task<int> ReindexAllAsync(IReadOnlyList<Website> websites, CancellationToken cancellationToken = default);
+}
+
 public interface IRealtimeEventPublisher
 {
     Task PublishWebsiteEventAsync(RealtimeEventMessage message, CancellationToken cancellationToken = default);

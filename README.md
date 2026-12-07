@@ -1,6 +1,6 @@
-# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + WebSocket + Kafka + React + SQL Server + Redis)
+# SiteForge — Drag & Drop Website Builder (.NET 8 DDD + gRPC + WebSocket + Kafka + Elasticsearch + React + SQL Server + Redis)
 
-A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **WebSockets (Live Collaboration + Redis Pub/Sub)**, **Apache Kafka (KRaft Event Streaming + Consumer Worker + Kafka UI)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
+A full-stack, visual drag-and-drop website builder built with **C# / .NET 8** using **Domain-Driven Design (DDD)**, **CQRS (MediatR)**, **REST + Swagger/OpenAPI**, **gRPC (HTTP/2 + Reflection + HealthChecks)**, **WebSockets (Live Collaboration + Redis Pub/Sub)**, **Apache Kafka (KRaft Event Streaming + Kafka UI)**, **Elasticsearch 8 (Full-Text Fuzzy Search Read Model)**, **SQL Server (EF Core 8)**, **Redis**, **React 18 + TypeScript + Tailwind CSS**, **Docker**, **Kubernetes**, and **GitHub Actions CI/CD**.
 
 ---
 
@@ -14,11 +14,12 @@ flowchart LR
     subgraph DDD["DDD Backend (.NET 8)"]
         Api --> App["Application Layer (CQRS / MediatR / FluentValidation)"]
         App --> Domain["Domain Layer (Aggregates, Value Objects, Domain Events)"]
-        App --> Infra["Infrastructure Layer (EF Core, Redis, Kafka Producer/Consumer, JWT)"]
+        App --> Infra["Infrastructure Layer (EF Core, Redis, Kafka, Elasticsearch, JWT)"]
     end
     Infra --> Sql[("SQL Server 2022")]
     Infra <--> Redis[("Redis 7 Cache + Pub/Sub")]
     Infra <--> Kafka[("Apache Kafka KRaft (:9092)")]
+    Infra <--> ES[("Elasticsearch 8 (:9200)")]
     Kafka --> KafkaUI["Kafka UI (:8085)"]
 ```
 
@@ -57,9 +58,10 @@ Once healthy (SQL Server migrations and demo seed data run automatically on star
 | **WebSocket Live Collaboration** | `ws://localhost:5080/ws/websites/{websiteId}?access_token=<JWT>` |
 | **Apache Kafka Broker (KRaft)** | `localhost:9092` (internal `kafka:29092`) |
 | **Kafka UI (Topics & Messages Explorer)** | http://localhost:8085 |
+| **Elasticsearch 8 Search Engine** | http://localhost:9200 (`siteforge-websites` index) |
 | **Live Published Demo Site (HTML)** | http://localhost:5080/api/public/sites/siteforge-demo/render |
 | **Live Published Demo Site (JSON + Redis `X-Cache`)** | http://localhost:5080/api/public/sites/siteforge-demo |
-| **Readiness Health Check (SQL Server + Redis + Kafka)** | http://localhost:5080/health/ready |
+| **Readiness Health Check (SQL + Redis + Kafka + ES)** | http://localhost:5080/health/ready |
 
 ### Seeded Demo Credentials
 - **Email:** `demo@siteforge.dev`
@@ -118,9 +120,12 @@ Open **http://localhost:5173** (Vite proxies `/api` and `/swagger` automatically
 | | `POST /api/templates/{id}/create-website` | Clone a template into a new website |
 | **Public Edge Delivery** | `GET /api/public/sites/{subdomain}` | Fetch published website JSON (`X-Cache: HIT/MISS`) |
 | | `GET /api/public/sites/{subdomain}/render` | Render published website page as live HTML5 |
+| **Elasticsearch Search** | `GET /api/search/websites?q=...` | Full-text fuzzy search across your websites & page block copy |
+| | `GET /api/search/public?q=...` | Public full-text search across published websites |
+| | `POST /api/search/reindex` | Bulk reindex websites into Elasticsearch |
 | **Kafka Events** | `GET /api/events/topics` | List configured Kafka topics & broker metadata |
 | | `GET /api/events/recent` | Inspect recent domain events consumed from Kafka |
-| **Health** | `GET /health` & `GET /health/ready` | Liveness & SQL Server + Redis + Kafka readiness probes |
+| **Health** | `GET /health` & `GET /health/ready` | Liveness & SQL Server + Redis + Kafka + Elasticsearch readiness probes |
 
 ---
 
@@ -199,6 +204,16 @@ Every DDD Domain Event is automatically published as a versioned JSON `Integrati
 
 - Inspect topics & live payloads visually at **http://localhost:8085** (**Kafka UI**) or via Swagger at **`GET /api/events/recent`**.
 - Deploy in Kubernetes with `kubectl apply -f deploy/k8s/kafka.yaml`.
+
+---
+
+## Elasticsearch 8 Full-Text Search (`siteforge-websites`)
+
+Uses the official **`Elastic.Clients.Elasticsearch` 8.x** SDK as a CQRS search read model kept in sync automatically via DDD Domain Events (`WebsiteSearchSyncHandler`):
+
+- Indexes website metadata (`name^3`, `subdomain^2.5`, `pageTitles^2`, `description^1.5`) plus **recursively extracted text from every drag-and-drop block** (`hero`, `features`, `pricing`, `testimonials`, `text`, etc.).
+- Supports `AUTO` fuzziness multi-match queries, strict per-owner & published-only filtering, bulk reindexing (`POST /api/search/reindex`), and a built-in search bar on the React Dashboard.
+- Deploy in Kubernetes with `kubectl apply -f deploy/k8s/elasticsearch.yaml`.
 
 ---
 

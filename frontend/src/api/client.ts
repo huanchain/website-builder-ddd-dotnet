@@ -6,6 +6,7 @@ import {
   ThemeSettings,
   UserDto,
   WebsiteDetail,
+  WebsiteSearchResponse,
   WebsiteSummary,
   WebsiteTemplate
 } from '../types/builder';
@@ -136,6 +137,13 @@ export const api = {
   publicSites: {
     getBySubdomain: (subdomain: string) =>
       request<PublishedWebsiteDto>(`/public/sites/${encodeURIComponent(subdomain)}`)
+  },
+  search: {
+    myWebsites: (q: string, page = 1, pageSize = 20) =>
+      request<WebsiteSearchResponse>(
+        `/search/websites?q=${encodeURIComponent(q)}&page=${page}&pageSize=${pageSize}`
+      ),
+    reindex: () => request<{ indexedCount: number; message: string }>('/search/reindex', { method: 'POST' })
   }
 };
 
